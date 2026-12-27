@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050508" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Умная колонка Алиса</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            amoled: '#050508',
+            card: '#0e0e16',
+            cardLight: '#171724'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      background-color: #050508;
+      color: #f4f4f8;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(168, 85, 247, 0.35); border-radius: 9999px; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .dot-pulse { animation: pulseDot 1.5s ease-in-out infinite; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #a855f7;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.7);
+    }
+
+    @media (orientation: landscape) and (max-height: 540px) {
+      #mainStage { flex-direction: row !important; gap: 1.5rem !important; }
+      #orbWrapper { width: 196px !important; height: 196px !important; }
+      #clockTime { font-size: 2.3rem !important; }
+      #transcriptPanel { max-width: 48vw !important; text-align: left !important; align-items: flex-start !important; }
+    }
+  </style>
+</head>
+<body class="bg-amoled text-zinc-100 h-[100dvh] w-full overflow-hidden flex flex-col justify-between relative">
+
+  <!-- Ambient Glow -->
+  <div id="ambientGlow" class="pointer-events-none fixed inset-0 transition-opacity duration-500 opacity-25"
+       style="background: radial-gradient(circle at 50% 42%, rgba(139, 92, 246, 0.32), rgba(5, 5, 8, 0) 64%);">
+  </div>
+
+  <!-- ================= START OVERLAY (UNLOCK AUDIO + MIC + WAKE LOCK) ================= -->
+  <div id="startOverlay" class="fixed inset-0 z-40 bg-amoled/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+    <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 p-[2px] shadow-[0_0_50px_rgba(168,85,247,0.45)] mb-6">
+      <div class="w-full h-full rounded-full bg-amoled flex items-center justify-center">
+        <svg class="w-10 h-10 text-violet-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2m7 9v4m-4 0h8"/>
+        </svg>
+      </div>
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-semibold text-white tracking-tight">Умная колонка Алиса</h1>
+    <p class="text-sm text-zinc-400 max-w-sm mt-2 mb-7">
+      Нажмите кнопку ниже, чтобы разблокировать звук ElevenLabs, микрофон и режим невыключаемого экрана.
+    </p>
+    <div class="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
+      <button id="overlayStartBtn" type="button"
+              class="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-semibold text-base shadow-xl shadow-violet-950/60 active:scale-95 transition">
+        Включить колонку
+      </button>
+      <button id="overlaySettingsBtn" type="button"
+              class="py-3.5 px-5 rounded-2xl bg-white/[0.07] border border-white/15 text-zinc-200 hover:text-white font-medium text-sm active:scale-95 transition">
+        ⚙️ Настройки
+      </button>
+    </div>
+    <p id="fileProtocolWarn" class="hidden mt-5 text-xs text-rose-300 bg-rose-950/60 border border-rose-500/40 px-4 py-2 rounded-2xl max-w-sm">
+      ⚠️ Страница открыта как локальный файл (file://). Для стабильной работы микрофона откройте её по HTTPS (например, через GitHub Pages).
+    </p>
+  </div>
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="relative z-20 w-full px-3 sm:px-4 pt-3 pb-1 flex items-center justify-between gap-2">
+    <!-- Left: Digital Clock + Status Pill -->
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="topClock" class="text-sm font-semibold tabular-nums text-zinc-300 hidden sm:inline">00:00</span>
+      <div class="flex items-center gap-2 bg-white/[0.06] border border-white/10 backdrop-blur-md px-3 py-1.5 rounded-full min-w-0">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-zinc-500 shrink-0 transition-colors"></span>
+        <span id="statusLabel" class="text-xs sm:text-sm font-medium text-zinc-200 truncate">Пауза</span>
+      </div>
+    </div>
+
+    <!-- Right: Groq Counter + Controls -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div title="Использование Groq API за сегодня"
+           class="bg-white/[0.06] border border-white/10 px-2.5 py-1.5 rounded-full text-xs font-medium text-violet-300 whitespace-nowrap">
+        Groq: <b id="groqCountText">0</b>/100
+      </div>
+
+      <button id="wakeLockBtn" type="button" title="Не выключать экран"
+              class="p-2 rounded-full bg-white/[0.06] border border-white/10 text-zinc-400 hover:text-white active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+        </svg>
+      </button>
+
+      <button id="fullscreenBtn" type="button" title="На весь экран"
+              class="p-2 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300 hover:text-white active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+        </svg>
+      </button>
+
+      <button id="settingsBtn" type="button" title="Настройки"
+              class="p-2 rounded-full bg-white/[0.06] border border-white/10 text-zinc-300 hover:text-white active:scale-95 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= ACTIVE TIMERS ================= -->
+  <div id="timersContainer" class="relative z-20 px-4 flex flex-wrap justify-center gap-2 empty:hidden"></div>
+
+  <!-- ================= MAIN STAGE ================= -->
+  <main id="mainStage" class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 gap-3 overflow-hidden">
+
+    <!-- Animated Glowing Orb -->
+    <div id="orbWrapper"
+         class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center cursor-pointer active:scale-[0.97] transition-transform"
+         role="button" aria-label="Говорить с Алисой или перебить">
+      <canvas id="orbCanvas" class="w-full h-full block"></canvas>
+
+      <!-- Clock & Weather in Standby -->
+      <div id="standbyOverlay" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center transition-opacity duration-300">
+        <div id="clockTime" class="text-5xl sm:text-6xl font-light tracking-tight text-white tabular-nums">00:00</div>
+        <div id="clockDate" class="text-xs sm:text-sm text-zinc-400 mt-1 capitalize">...</div>
+        <div class="mt-2.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs text-violet-200 flex items-center gap-1.5">
+          <span id="weatherIcon">☁️</span>
+          <span id="weatherText">Калининград...</span>
+        </div>
+      </div>
+
+      <!-- Action Hint -->
+      <div id="orbHint" class="hidden pointer-events-none absolute -bottom-1 px-3.5 py-1 rounded-full bg-black/80 border border-fuchsia-400/40 text-xs text-fuchsia-200 shadow-lg">
+        Нажмите, чтобы перебить
+      </div>
+    </div>
+
+    <!-- Live Transcript & Assistant Reply -->
+    <div id="transcriptPanel" class="w-full max-w-xl flex flex-col items-center text-center gap-2 min-h-[82px] max-h-[27vh] overflow-y-auto px-2">
+      <p id="userTranscript" class="text-sm sm:text-base text-cyan-300/90 font-normal leading-snug min-h-[1.25rem]"></p>
+      <p id="assistantResponse" class="text-base sm:text-lg text-white font-medium leading-relaxed"></p>
+    </div>
+
+  </main>
+
+  <!-- ================= MUSIC / RADIO PLAYER BAR ================= -->
+  <div id="playerBar" class="hidden relative z-20 mx-auto mb-2 w-[94%] max-w-md bg-card border border-white/10 rounded-2xl p-2.5 flex items-center gap-2.5 shadow-2xl">
+    <img id="playerArt" src="" alt="" class="hidden w-10 h-10 rounded-xl object-cover bg-white/5 shrink-0" />
+    <button id="playerPlayPauseBtn" type="button" class="w-9 h-9 rounded-full bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center shrink-0 active:scale-95 transition">
+      <svg id="playerPlayIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      <svg id="playerPauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+    </button>
+    <div class="flex-1 min-w-0">
+      <div id="playerTitle" class="text-xs sm:text-sm font-medium text-white truncate">Радио</div>
+      <div id="playerSubtitle" class="text-[11px] text-zinc-400 truncate">Воспроизведение...</div>
+    </div>
+    <a id="playerYtLink" href="#" target="_blank" rel="noopener noreferrer"
+       class="hidden px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-[11px] font-medium text-white shrink-0">
+      YT Music
+    </a>
+    <button id="playerNextBtn" type="button" class="p-1.5 rounded-full text-zinc-300 hover:text-white active:scale-95 transition" title="Следующая станция">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+    </button>
+    <input id="playerVolume" type="range" min="0" max="1" step="0.05" value="0.7" class="w-14 sm:w-16" title="Громкость" />
+    <button id="playerStopBtn" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 active:scale-95 transition" title="Закрыть">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ================= BOTTOM CONTROLS ================= -->
+  <footer class="relative z-20 w-full px-4 pb-4 pt-1 flex flex-col items-center gap-2">
+    <form id="textInputForm" class="hidden w-full max-w-md flex items-center gap-2 bg-card border border-white/15 rounded-2xl p-1.5">
+      <input id="textCommandInput" type="text" placeholder="Команда текстом (напр. включи Европа Плюс)..."
+             class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 px-3 py-2 outline-none" autocomplete="off" />
+      <button type="submit" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-medium text-white active:scale-95 transition">
+        Отправить
+      </button>
+    </form>
+
+    <div class="flex items-center justify-center gap-2.5 w-full max-w-md">
+      <button id="toggleTextInputBtn" type="button" title="Ввод текстом"
+              class="p-3 rounded-2xl bg-white/[0.06] border border-white/10 text-zinc-300 hover:text-white active:scale-95 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm3 3h2m2 0h2m2 0h2m-10 4h8"/>
+        </svg>
+      </button>
+
+      <button id="mainPowerBtn" type="button"
+              class="flex-1 max-w-[235px] py-3 px-5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-semibold text-sm shadow-lg shadow-violet-950/50 flex items-center justify-center gap-2 active:scale-95 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2m7 9v4m-4 0h8"/>
+        </svg>
+        <span id="mainPowerBtnText">Включить колонку</span>
+      </button>
+
+      <button id="interruptBtn" type="button" title="Перебить / Стоп"
+              class="p-3 rounded-2xl bg-white/[0.06] border border-white/10 text-zinc-300 hover:text-rose-400 active:scale-95 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="6" y="6" width="12" height="12" rx="2"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="diagPill" class="px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] text-zinc-400 text-center max-w-full truncate">
+      Готова к запуску · Нажмите «Включить колонку»
+    </div>
+  </footer>
+
+  <!-- ================= TOAST NOTIFICATION (NORMAL + ERROR) ================= -->
+  <div id="toast" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-white shadow-2xl opacity-0 transition-opacity duration-300 text-center"></div>
+
+  <!-- ================= SETTINGS MODAL ================= -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="w-full max-w-lg max-h-[92dvh] bg-card border border-white/10 rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <h2 class="text-base sm:text-lg font-semibold text-white">Настройки Алисы</h2>
+        <button id="closeSettingsBtn" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white bg-white/5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+
+        <!-- 1. ELEVENLABS & TTS SECTION -->
+        <div class="space-y-3 bg-white/[0.03] border border-violet-500/25 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-violet-300">Озвучка (TTS)</span>
+            <span id="ttsActiveBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200">ElevenLabs</span>
+          </div>
+
+          <!-- Engine Selector -->
+          <select id="settingTtsEngine" class="w-full bg-amoled border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500">
+            <option value="elevenlabs">ElevenLabs Neural (живой голос)</option>
+            <option value="system">Системный голос браузера</option>
+          </select>
+
+          <!-- ElevenLabs Controls -->
+          <div id="elevenBlock" class="space-y-3 pt-1">
+            <!-- API Key + Load Button -->
+            <div class="space-y-1.5">
+              <label class="block text-xs text-zinc-400">ElevenLabs API ключ (автозагрузка голосов при вставке)</label>
+              <div class="flex gap-1.5">
+                <input id="settingElevenKey" type="password" placeholder="sk_..." autocomplete="off"
+                       class="flex-1 min-w-0 bg-amoled border border-white/15 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-violet-500" />
+                <button id="toggleElevenKeyBtn" type="button" title="Показать/скрыть ключ"
+                        class="px-2.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-300 shrink-0">
+                  👁
+                </button>
+                <button id="loadVoicesBtn" type="button"
+                        class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-medium text-white shrink-0 active:scale-95 transition">
+                  Загрузить голоса
+                </button>
+              </div>
+            </div>
+
+            <!-- Live ElevenLabs Connection / Voice Loading Status -->
+            <div id="elevenLoadStatus" class="hidden text-xs px-3 py-2 rounded-xl border"></div>
+
+            <!-- ElevenLabs Voice Select + Test Button -->
+            <div class="space-y-1.5">
+              <label class="block text-xs text-zinc-400">Голос ElevenLabs</label>
+              <div class="flex gap-2">
+                <select id="settingElevenVoiceSelect"
+                        class="flex-1 min-w-0 bg-amoled border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-violet-500">
+                </select>
+                <button id="testElevenBtn" type="button"
+                        class="px-3 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-semibold text-white shrink-0 active:scale-95 transition whitespace-nowrap">
+                  🔊 Тест голоса
+                </button>
+              </div>
+            </div>
+
+            <!-- Optional Custom Voice ID -->
+            <div class="space-y-1">
+              <label class="block text-[11px] text-zinc-500">Свой Voice ID из Voice Library (необязательно, имеет приоритет)</label>
+              <input id="settingElevenCustomId" type="text" placeholder="Например: Xb7hH8MSUJpSbSDYk0k2" autocomplete="off"
+                     class="w-full bg-amoled border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-violet-500" />
+            </div>
+
+            <!-- ElevenLabs Model Selector -->
+            <div class="space-y-1">
+              <label class="block text-xs text-zinc-400">Модель ElevenLabs</label>
+              <select id="settingElevenModel"
+                      class="w-full bg-amoled border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-violet-500">
+                <option value="eleven_flash_v2_5">eleven_flash_v2_5 (Самая быстрая, экономная 0.5x, RU)</option>
+                <option value="eleven_multilingual_v2">eleven_multilingual_v2 (Максимальное качество русского)</option>
+                <option value="eleven_turbo_v2_5">eleven_turbo_v2_5 (Баланс скорости и качества)</option>
+              </select>
+            </div>
+
+            <!-- Test TTS Diagnostic Box -->
+            <div id="elevenTestStatus" class="hidden text-xs px-3 py-2 rounded-xl border break-words"></div>
+
+            <!-- Fallback Checkbox -->
+            <label class="flex items-center justify-between cursor-pointer pt-1">
+              <span class="text-xs text-zinc-300">Откат на системный голос при ошибке ElevenLabs</span>
+              <input id="settingElevenFallback" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
+            </label>
+          </div>
+
+          <!-- Browser System TTS Controls -->
+          <div id="systemTtsBlock" class="hidden space-y-2.5 pt-1">
+            <div class="flex gap-2">
+              <select id="settingSystemVoice" class="flex-1 min-w-0 bg-amoled border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
+              <button id="testSystemVoiceBtn" type="button" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white shrink-0">
+                🔊 Тест
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between text-xs text-zinc-400 mb-1"><span>Скорость</span><span id="sysRateVal">1.00</span></div>
+                <input id="settingSysRate" type="range" min="0.8" max="1.35" step="0.05" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs text-zinc-400 mb-1"><span>Тон</span><span id="sysPitchVal">1.00</span></div>
+                <input id="settingSysPitch" type="range" min="0.8" max="1.2" step="0.05" class="w-full" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. GROQ API & STT MODE -->
+        <div class="space-y-3 bg-white/[0.03] border border-white/10 rounded-2xl p-4">
+          <span class="block text-xs font-semibold uppercase tracking-wider text-cyan-300">Мозги (Groq) и Распознавание</span>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs text-zinc-400">Groq API ключ (хранится локально в браузере)</label>
+            <div class="flex gap-1.5">
+              <input id="settingGroqKey" type="password" placeholder="gsk_..." autocomplete="off"
+                     class="flex-1 bg-amoled border border-white/15 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-500" />
+              <button id="toggleGroqKeyBtn" type="button" class="px-2.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-300">
+                👁
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs text-zinc-400">Режим распознавания речи (STT)</label>
+            <select id="settingSttMode" class="w-full bg-amoled border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white outline-none">
+              <option value="hybrid">Гибрид: «Алиса» (Chrome) + Речь (Groq Whisper)</option>
+              <option value="chrome">Только Chrome (мгновенно, 0 лимитов Groq STT)</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs text-zinc-400">Модель Groq LLM (автопереключение при 429)</label>
+            <select id="settingGroqModel" class="w-full bg-amoled border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white outline-none">
+              <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (быстрая, основная)</option>
+              <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b (отличный русский)</option>
+              <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (мощная)</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs text-zinc-400">
+              <span>Порог микрофона VAD (для Whisper)</span>
+              <span id="vadVal">0.022</span>
+            </div>
+            <input id="settingVad" type="range" min="0.008" max="0.08" step="0.002" class="w-full" />
+          </div>
+        </div>
+
+        <!-- 3. WEATHER & MAINTENANCE -->
+        <div class="space-y-3 bg-white/[0.03] border border-white/10 rounded-2xl p-4">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Город для погоды</label>
+            <input id="settingCity" type="text" placeholder="Калининград"
+                   class="w-full bg-amoled border border-white/15 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-violet-500" />
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button id="clearHistoryBtn" type="button" class="flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-300">
+              Очистить диалог
+            </button>
+            <button id="resetQuotaBtn" type="button" class="flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-300">
+              Сбросить счётчик
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-white/10 flex justify-end">
+        <button id="saveSettingsBtn" type="button"
+                class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-medium text-white active:scale-95 transition">
+          Сохранить и закрыть
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Audio Elements -->
+  <audio id="musicAudio" preload="none"></audio>
+  <audio id="ttsFallbackAudio" preload="none"></audio>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. BUILT-IN FALLBACK ELEVENLABS MULTILINGUAL VOICES
+       * ===================================================================== */
+      const FALLBACK_ELEVEN_VOICES = [
+        { voice_id: 'Xb7hH8MSUJpSbSDYk0k2', name: 'Alice', category: 'premade', labels: { gender: 'female', description: 'clear, multilingual' } },
+        { voice_id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', category: 'premade', labels: { gender: 'female', description: 'soft, natural' } },
+        { voice_id: 'FGY2WhTYpPnrIDTdsKH5', name: 'Laura', category: 'premade', labels: { gender: 'female', description: 'upbeat' } },
+        { voice_id: 'pFZP5JQG7iQjIQuC4Bku', name: 'Lily', category: 'premade', labels: { gender: 'female', description: 'warm' } },
+        { voice_id: 'XrExE9yKIg1WjnnlVkGX', name: 'Matilda', category: 'premade', labels: { gender: 'female', description: 'friendly' } },
+        { voice_id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel', category: 'premade', labels: { gender: 'female', description: 'calm' } },
+        { voice_id: 'onwK4e9ZLuTAKqWW03F9', name: 'Daniel', category: 'premade', labels: { gender: 'male', description: 'deep' } }
+      ];
+
+      /* =====================================================================
+       * 2. SETTINGS & DAILY QUOTA (LOCALSTORAGE)
+       * ===================================================================== */
+      const SETTINGS_KEY = 'alisa_v4_settings';
+      const QUOTA_KEY = 'alisa_v4_quota';
+      const VOICES_CACHE_KEY = 'alisa_v4_eleven_voices';
+
+      const DEFAULTS = {
+        groqKey: '',
+        groqModel: 'openai/gpt-oss-20b',
+        sttMode: 'hybrid',
+        vadThreshold: 0.022,
+        ttsEngine: 'elevenlabs',
+        elevenKey: '',
+        elevenVoiceId: 'Xb7hH8MSUJpSbSDYk0k2',
+        elevenCustomId: '',
+        elevenModel: 'eleven_flash_v2_5',
+        elevenFallback: true,
+        sysVoiceURI: '',
+        sysRate: 1.0,
+        sysPitch: 1.0,
+        city: 'Калининград'
+      };
+
+      let settings = (() => {
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : { ...DEFAULTS };
+        } catch { return { ...DEFAULTS }; }
+      })();
+
+      function saveSettings() {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+      }
+
+      function todayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      let quota = (() => {
+        try {
+          const q = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null');
+          if (q && q.date === todayStr()) return q;
+        } catch {}
+        return { date: todayStr(), count: 0 };
+      })();
+
+      function incGroqQuota() {
+        if (quota.date !== todayStr()) quota = { date: todayStr(), count: 0 };
+        quota.count += 1;
+        try { localStorage.setItem(QUOTA_KEY, JSON.stringify(quota)); } catch {}
+        els.groqCountText.textContent = String(quota.count);
+      }
+
+      let cachedElevenVoices = (() => {
+        try {
+          const v = JSON.parse(localStorage.getItem(VOICES_CACHE_KEY) || 'null');
+          return Array.isArray(v) && v.length ? v : [];
+        } catch { return []; }
+      })();
+
+      /* =====================================================================
+       * 3. DOM ELEMENTS
+       * ===================================================================== */
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        startOverlay: $('startOverlay'), overlayStartBtn: $('overlayStartBtn'), overlaySettingsBtn: $('overlaySettingsBtn'),
+        fileProtocolWarn: $('fileProtocolWarn'),
+        topClock: $('topClock'), statusDot: $('statusDot'), statusLabel: $('statusLabel'),
+        groqCountText: $('groqCountText'), wakeLockBtn: $('wakeLockBtn'), fullscreenBtn: $('fullscreenBtn'), settingsBtn: $('settingsBtn'),
+        timersContainer: $('timersContainer'), orbWrapper: $('orbWrapper'), orbCanvas: $('orbCanvas'),
+        standbyOverlay: $('standbyOverlay'), orbHint: $('orbHint'),
+        clockTime: $('clockTime'), clockDate: $('clockDate'), weatherIcon: $('weatherIcon'), weatherText: $('weatherText'),
+        userTranscript: $('userTranscript'), assistantResponse: $('assistantResponse'),
+        ambientGlow: $('ambientGlow'), diagPill: $('diagPill'), toast: $('toast'),
+
+        playerBar: $('playerBar'), playerArt: $('playerArt'),
+        playerPlayPauseBtn: $('playerPlayPauseBtn'), playerPlayIcon: $('playerPlayIcon'), playerPauseIcon: $('playerPauseIcon'),
+        playerTitle: $('playerTitle'), playerSubtitle: $('playerSubtitle'), playerYtLink: $('playerYtLink'),
+        playerNextBtn: $('playerNextBtn'), playerVolume: $('playerVolume'), playerStopBtn: $('playerStopBtn'),
+        musicAudio: $('musicAudio'), ttsFallbackAudio: $('ttsFallbackAudio'),
+
+        textInputForm: $('textInputForm'), textCommandInput: $('textCommandInput'), toggleTextInputBtn: $('toggleTextInputBtn'),
+        mainPowerBtn: $('mainPowerBtn'), mainPowerBtnText: $('mainPowerBtnText'), interruptBtn: $('interruptBtn'),
+
+        settingsModal: $('settingsModal'), closeSettingsBtn: $('closeSettingsBtn'), saveSettingsBtn: $('saveSettingsBtn'),
+        ttsActiveBadge: $('ttsActiveBadge'), settingTtsEngine: $('settingTtsEngine'),
+        elevenBlock: $('elevenBlock'), systemTtsBlock: $('systemTtsBlock'),
+        settingElevenKey: $('settingElevenKey'), toggleElevenKeyBtn: $('toggleElevenKeyBtn'), loadVoicesBtn: $('loadVoicesBtn'),
+        elevenLoadStatus: $('elevenLoadStatus'), settingElevenVoiceSelect: $('settingElevenVoiceSelect'),
+        testElevenBtn: $('testElevenBtn'), settingElevenCustomId: $('settingElevenCustomId'),
+        settingElevenModel: $('settingElevenModel'), elevenTestStatus: $('elevenTestStatus'),
+        settingElevenFallback: $('settingElevenFallback'),
+        settingSystemVoice: $('settingSystemVoice'), testSystemVoiceBtn: $('testSystemVoiceBtn'),
+        settingSysRate: $('settingSysRate'), sysRateVal: $('sysRateVal'),
+        settingSysPitch: $('settingSysPitch'), sysPitchVal: $('sysPitchVal'),
+        settingGroqKey: $('settingGroqKey'), toggleGroqKeyBtn: $('toggleGroqKeyBtn'),
+        settingSttMode: $('settingSttMode'), settingGroqModel: $('settingGroqModel'),
+        settingVad: $('settingVad'), vadVal: $('vadVal'), settingCity: $('settingCity'),
+        clearHistoryBtn: $('clearHistoryBtn'), resetQuotaBtn: $('resetQuotaBtn')
+      };
+
+      /* =====================================================================
+       * 4. STATE & NOTIFICATIONS
+       * ===================================================================== */
+      // 'paused' | 'standby' | 'listening' | 'thinking' | 'speaking' | 'error'
+      let appState = 'paused';
+      let isPoweredOn = false;
+      let liveMicLevel = 0;
+      let activeAbortCtrl = null;
+      let chatHistory = []; // max 6 messages
+      let dialogueTimer = null;
+
+      function showToast(msg, type = 'info', ms = 3600) {
+        els.toast.textContent = msg;
+        if (type === 'error') {
+          els.toast.className = 'pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-rose-100 bg-rose-950/95 border border-rose-500/70 shadow-2xl opacity-100 transition-opacity duration-300 text-center';
+        } else if (type === 'success') {
+          els.toast.className = 'pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-emerald-100 bg-emerald-950/95 border border-emerald-500/60 shadow-2xl opacity-100 transition-opacity duration-300 text-center';
+        } else {
+          els.toast.className = 'pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-white bg-cardLight/95 border border-violet-500/50 shadow-2xl opacity-100 transition-opacity duration-300 text-center';
+        }
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          els.toast.classList.remove('opacity-100');
+          els.toast.classList.add('opacity-0');
+        }, ms);
+      }
+
+      function setDiag(msg, isError = false) {
+        els.diagPill.textContent = msg;
+        els.diagPill.className = isError
+          ? 'px-3 py-1 rounded-full bg-rose-950/70 border border-rose-500/40 text-[11px] text-rose-200 text-center max-w-full truncate'
+          : 'px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] text-zinc-400 text-center max-w-full truncate';
+      }
+
+      function setState(next) {
+        appState = next;
+        const dot = els.statusDot;
+        if (next === 'paused') {
+          els.statusLabel.textContent = 'Пауза';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-zinc-500 shrink-0';
+          els.standbyOverlay.style.opacity = '1';
+          els.orbHint.classList.add('hidden');
+          els.ambientGlow.style.opacity = '0.2';
+        } else if (next === 'standby') {
+          els.statusLabel.textContent = 'Слушаю «Алиса»';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-violet-400 shrink-0 dot-pulse';
+          els.standbyOverlay.style.opacity = '1';
+          els.orbHint.classList.add('hidden');
+          els.ambientGlow.style.opacity = '0.28';
+        } else if (next === 'listening') {
+          const isWhisper = settings.sttMode === 'hybrid' && settings.groqKey.trim();
+          els.statusLabel.textContent = isWhisper ? 'Запись (Whisper)' : 'Слушаю...';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0 dot-pulse';
+          els.standbyOverlay.style.opacity = '0';
+          els.orbHint.textContent = isWhisper ? 'Нажмите, чтобы отправить' : 'Говорите...';
+          els.orbHint.classList.remove('hidden');
+          els.ambientGlow.style.opacity = '0.62';
+        } else if (next === 'thinking') {
+          els.statusLabel.textContent = 'Думаю...';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-fuchsia-400 shrink-0 dot-pulse';
+          els.standbyOverlay.style.opacity = '0';
+          els.orbHint.textContent = 'Нажмите, чтобы перебить';
+          els.orbHint.classList.remove('hidden');
+          els.ambientGlow.style.opacity = '0.55';
+        } else if (next === 'speaking') {
+          const label = (settings.ttsEngine === 'elevenlabs' && settings.elevenKey.trim()) ? 'Говорю (ElevenLabs)' : 'Говорю...';
+          els.statusLabel.textContent = label;
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-pink-400 shrink-0 dot-pulse';
+          els.standbyOverlay.style.opacity = '0';
+          els.orbHint.textContent = 'Нажмите, чтобы перебить';
+          els.orbHint.classList.remove('hidden');
+          els.ambientGlow.style.opacity = '0.68';
+        } else if (next === 'error') {
+          els.statusLabel.textContent = 'Ошибка';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+          els.ambientGlow.style.opacity = '0.5';
+        }
+        updateMusicDucking();
+      }
+
+      /* =====================================================================
+       * 5. SHARED AUDIOCONTEXT UNLOCK (ANDROID CHROME) + CHIME + BT KEEP-ALIVE
+       * ===================================================================== */
+      let audioCtx = null;
+      let activeBufferSource = null;
+      let btKeepAliveTimer = null;
+      let wakeLock = null;
+      let audioUnlocked = false;
+
+      function unlockAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!audioUnlocked && audioCtx) {
+          audioUnlocked = true;
+          try {
+            // Silent 1-sample buffer unlocks AudioContext on mobile Chrome/Safari
+            const b = audioCtx.createBuffer(1, 1, 22050);
+            const src = audioCtx.createBufferSource();
+            src.buffer = b;
+            src.connect(audioCtx.destination);
+            src.start(0);
+          } catch {}
+          // Pre-unlock fallback HTMLAudioElement
+          try {
+            els.ttsFallbackAudio.muted = true;
+            els.ttsFallbackAudio.play().then(() => {
+              els.ttsFallbackAudio.pause();
+              els.ttsFallbackAudio.muted = false;
+            }).catch(() => { els.ttsFallbackAudio.muted = false; });
+          } catch {}
+        }
+        return audioCtx;
+      }
+
+      function playChime(freqs = [523.25, 783.99], vol = 0.08) {
+        const ctx = unlockAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        freqs.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + i * 0.075);
+          g.gain.setValueAtTime(0.0001, now + i * 0.075);
+          g.gain.exponentialRampToValueAtTime(vol, now + i * 0.075 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.075 + 0.2);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now + i * 0.075);
+          osc.stop(now + i * 0.075 + 0.22);
+        });
+      }
+
+      function startBtKeepAlive() {
+        clearInterval(btKeepAliveTimer);
+        btKeepAliveTimer = setInterval(() => {
+          if (!isPoweredOn) return;
+          const ctx = unlockAudio();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.frequency.setValueAtTime(42, now);
+          g.gain.setValueAtTime(0.00001, now);
+          g.gain.linearRampToValueAtTime(0.001, now + 0.05);
+          g.gain.linearRampToValueAtTime(0.00001, now + 0.15);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }, 4 * 60 * 1000);
+      }
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          els.wakeLockBtn.classList.add('text-amber-300', 'border-amber-400/40');
+          wakeLock.addEventListener('release', () => {
+            els.wakeLockBtn.classList.remove('text-amber-300', 'border-amber-400/40');
+          });
+        } catch {}
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isPoweredOn) requestWakeLock();
+      });
+
+      /* =====================================================================
+       * 6. ANIMATED GLOWING ORB (REACTIVE TO STATE & LIVE MIC LEVEL)
+       * ===================================================================== */
+      const orbCtx = els.orbCanvas.getContext('2d');
+      let orbT = 0;
+      let smoothMic = 0;
+
+      function resizeOrb() {
+        const r = els.orbWrapper.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        els.orbCanvas.width = Math.max(1, Math.floor(r.width * dpr));
+        els.orbCanvas.height = Math.max(1, Math.floor(r.height * dpr));
+        orbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeOrb);
+
+      function drawOrb() {
+        const r = els.orbWrapper.getBoundingClientRect();
+        const w = r.width, h = r.height, cx = w / 2, cy = h / 2;
+        const baseR = Math.min(w, h) * 0.34;
+        orbCtx.clearRect(0, 0, w, h);
+
+        const spd = appState === 'thinking' ? 3.0 : appState === 'speaking' ? 2.1 : appState === 'listening' ? 1.8 : 0.6;
+        orbT += 0.018 * spd;
+        smoothMic += ((appState === 'listening' ? liveMicLevel : 0) - smoothMic) * 0.22;
+
+        if (appState === 'standby' || appState === 'paused') {
+          const rad = baseR * 1.2 + Math.sin(orbT * 1.4) * 2.5;
+          const g = orbCtx.createRadialGradient(cx, cy, rad * 0.72, cx, cy, rad * 1.15);
+          g.addColorStop(0, 'rgba(139,92,246,0)');
+          g.addColorStop(0.75, appState === 'standby' ? 'rgba(139,92,246,0.26)' : 'rgba(113,113,122,0.12)');
+          g.addColorStop(1, 'rgba(139,92,246,0)');
+          orbCtx.beginPath();
+          orbCtx.arc(cx, cy, rad * 1.12, 0, Math.PI * 2);
+          orbCtx.fillStyle = g;
+          orbCtx.fill();
+
+          orbCtx.beginPath();
+          orbCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+          orbCtx.strokeStyle = appState === 'standby' ? 'rgba(167,139,250,0.52)' : 'rgba(161,161,170,0.22)';
+          orbCtx.lineWidth = 2;
+          orbCtx.stroke();
+        } else {
+          if (appState === 'listening') {
+            const ringR = baseR * (1.14 + Math.min(0.42, smoothMic * 1.5));
+            orbCtx.beginPath();
+            orbCtx.arc(cx, cy, ringR, 0, Math.PI * 2);
+            orbCtx.strokeStyle = smoothMic > settings.vadThreshold ? 'rgba(34,211,238,0.88)' : 'rgba(168,85,247,0.45)';
+            orbCtx.lineWidth = 3 + smoothMic * 8;
+            orbCtx.stroke();
+          }
+
+          const haloColor = appState === 'error' ? 'rgba(244,63,94,0.45)'
+            : appState === 'listening' ? 'rgba(34,211,238,0.38)'
+            : appState === 'speaking' ? 'rgba(236,72,153,0.42)'
+            : 'rgba(192,132,252,0.4)';
+
+          const halo = orbCtx.createRadialGradient(cx, cy, baseR * 0.3, cx, cy, baseR * 1.48);
+          halo.addColorStop(0, haloColor);
+          halo.addColorStop(1, 'rgba(5,5,8,0)');
+          orbCtx.fillStyle = halo;
+          orbCtx.beginPath();
+          orbCtx.arc(cx, cy, baseR * 1.48, 0, Math.PI * 2);
+          orbCtx.fill();
+
+          const layers = appState === 'error'
+            ? [{ c: 'rgba(244,63,94,0.8)', m: 1.0, p: 0, a: 10 }]
+            : appState === 'listening'
+            ? [
+                { c: 'rgba(34,211,238,0.78)', m: 1.0, p: 0, a: 7 + smoothMic * 24 },
+                { c: 'rgba(168,85,247,0.65)', m: 0.9, p: 2.1, a: 6 + smoothMic * 20 }
+              ]
+            : appState === 'speaking'
+            ? [
+                { c: 'rgba(236,72,153,0.78)', m: 1.0, p: 0, a: 11 + Math.sin(orbT * 3) * 4 },
+                { c: 'rgba(168,85,247,0.72)', m: 0.9, p: 2.2, a: 9 + Math.cos(orbT * 2.5) * 3 }
+              ]
+            : [
+                { c: 'rgba(217,70,239,0.78)', m: 1.0, p: 0, a: 10 },
+                { c: 'rgba(59,130,246,0.68)', m: 0.88, p: 3.1, a: 8 }
+              ];
+
+          orbCtx.save();
+          orbCtx.globalCompositeOperation = 'lighter';
+          layers.forEach((l, i) => {
+            orbCtx.beginPath();
+            for (let k = 0; k <= 60; k++) {
+              const ang = (k / 60) * Math.PI * 2;
+              const wave = Math.sin(ang * 3 + orbT * (1.8 + i * 0.5) + l.p) * 0.65 + Math.cos(ang * 5 - orbT * 1.2 + l.p) * 0.35;
+              const rad = baseR * l.m + wave * l.a;
+              const x = cx + Math.cos(ang) * rad;
+              const y = cy + Math.sin(ang) * rad;
+              if (k === 0) orbCtx.moveTo(x, y); else orbCtx.lineTo(x, y);
+            }
+            orbCtx.closePath();
+            orbCtx.fillStyle = l.c;
+            orbCtx.fill();
+          });
+          orbCtx.restore();
+        }
+        requestAnimationFrame(drawOrb);
+      }
+
+      /* =====================================================================
+       * 7. ELEVENLABS VOICE LOADER, SELECTOR & DIAGNOSTIC TESTER
+       * ===================================================================== */
+      function setStatusBox(el, text, kind) {
+        el.textContent = text;
+        el.classList.remove('hidden');
+        if (kind === 'success') {
+          el.className = 'text-xs px-3 py-2 rounded-xl border bg-emerald-950/60 border-emerald-500/40 text-emerald-200 break-words';
+        } else if (kind === 'error') {
+          el.className = 'text-xs px-3 py-2 rounded-xl border bg-rose-950/60 border-rose-500/45 text-rose-200 break-words';
+        } else {
+          el.className = 'text-xs px-3 py-2 rounded-xl border bg-violet-950/50 border-violet-500/35 text-violet-200 break-words';
+        }
+      }
+
+      function parseElevenError(status, bodyText) {
+        let detailMsg = '';
+        let detailStatus = '';
+        try {
+          const j = JSON.parse(bodyText);
+          if (j.detail) {
+            if (typeof j.detail === 'string') detailMsg = j.detail;
+            else {
+              detailMsg = j.detail.message || '';
+              detailStatus = j.detail.status || '';
+            }
+          }
+        } catch {
+          detailMsg = (bodyText || '').slice(0, 140);
+        }
+
+        if (detailStatus === 'detected_unusual_activity' || /unusual_activity/i.test(detailMsg)) {
+          return `HTTP ${status}: detected_unusual_activity — ElevenLabs заблокировал IP вашего VPN. Смените сервер VPN!`;
+        }
+        if (detailStatus === 'quota_exceeded' || /quota/i.test(detailMsg)) {
+          return `HTTP ${status}: quota_exceeded — закончились символы на аккаунте ElevenLabs.`;
+        }
+        if (status === 401) {
+          return `HTTP 401: Неверный API ключ ElevenLabs (${detailMsg || 'Invalid API key'}).`;
+        }
+        if (status === 403) {
+          return `HTTP 403: Нет прав у ключа (${detailMsg || 'проверьте разрешения Text-to-Speech / Voices Read'}).`;
+        }
+        return `HTTP ${status}: ${detailStatus ? detailStatus + ' — ' : ''}${detailMsg || 'Ошибка сервера ElevenLabs'}`;
+      }
+
+      function populateElevenVoiceSelect(voicesList) {
+        const list = (voicesList && voicesList.length) ? voicesList : FALLBACK_ELEVEN_VOICES;
+        const customVoices = list.filter(v => v.category && v.category !== 'premade');
+        const premadeVoices = list.filter(v => !v.category || v.category === 'premade');
+
+        els.settingElevenVoiceSelect.innerHTML = '';
+
+        const makeOption = (v) => {
+          const opt = document.createElement('option');
+          opt.value = v.voice_id;
+          const lbl = v.labels || {};
+          const meta = [lbl.gender, lbl.accent, lbl.description].filter(Boolean).slice(0, 2).join(', ');
+          opt.textContent = meta ? `${v.name} (${meta})` : v.name;
+          return opt;
+        };
+
+        if (customVoices.length) {
+          const grp = document.createElement('optgroup');
+          grp.label = `Ваши голоса (${customVoices.length})`;
+          customVoices.forEach(v => grp.appendChild(makeOption(v)));
+          els.settingElevenVoiceSelect.appendChild(grp);
+        }
+
+        if (premadeVoices.length) {
+          const grp = document.createElement('optgroup');
+          grp.label = voicesList && voicesList.length ? `Стандартные голоса (${premadeVoices.length})` : 'Популярные мультиязычные голоса (встроенные)';
+          premadeVoices.forEach(v => grp.appendChild(makeOption(v)));
+          els.settingElevenVoiceSelect.appendChild(grp);
+        }
+
+        const exists = Array.from(els.settingElevenVoiceSelect.options).some(o => o.value === settings.elevenVoiceId);
+        if (exists) {
+          els.settingElevenVoiceSelect.value = settings.elevenVoiceId;
+        } else if (els.settingElevenVoiceSelect.options.length) {
+          els.settingElevenVoiceSelect.selectedIndex = 0;
+          settings.elevenVoiceId = els.settingElevenVoiceSelect.value;
+          saveSettings();
+        }
+      }
+
+      function getActiveElevenVoiceId() {
+        const custom = (els.settingElevenCustomId.value || settings.elevenCustomId || '').trim();
+        if (custom) return custom;
+        return els.settingElevenVoiceSelect.value || settings.elevenVoiceId || 'Xb7hH8MSUJpSbSDYk0k2';
+      }
+
+      async function fetchElevenVoices(apiKey) {
+        const key = (apiKey || '').trim();
+        if (!key) {
+          setStatusBox(els.elevenLoadStatus, 'Введите API ключ ElevenLabs.', 'error');
+          return;
+        }
+
+        // Automatically switch engine to ElevenLabs and persist
+        settings.ttsEngine = 'elevenlabs';
+        settings.elevenKey = key;
+        els.settingTtsEngine.value = 'elevenlabs';
+        syncTtsEngineUI();
+        saveSettings();
+
+        setStatusBox(els.elevenLoadStatus, 'Загрузка голосов ElevenLabs...', 'info');
+        els.loadVoicesBtn.disabled = true;
+
+        try {
+          const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+            method: 'GET',
+            headers: { 'xi-api-key': key }
+          });
+
+          if (!res.ok) {
+            const errTxt = await res.text();
+            const parsed = parseElevenError(res.status, errTxt);
+            // Still populate built-in multilingual voices so TTS can be tested even if voices_read is missing
+            populateElevenVoiceSelect(FALLBACK_ELEVEN_VOICES);
+            setStatusBox(els.elevenLoadStatus, `⚠️ ${parsed} (Доступны встроенные голоса ниже)`, 'error');
+            return;
+          }
+
+          const data = await res.json();
+          const voices = Array.isArray(data.voices) ? data.voices : [];
+          if (!voices.length) {
+            populateElevenVoiceSelect(FALLBACK_ELEVEN_VOICES);
+            setStatusBox(els.elevenLoadStatus, '✓ Ключ принят, список пуст — показаны встроенные мультиязычные голоса.', 'success');
+            return;
+          }
+
+          cachedElevenVoices = voices.map(v => ({
+            voice_id: v.voice_id,
+            name: v.name,
+            category: v.category || 'premade',
+            labels: v.labels || {}
+          }));
+          try { localStorage.setItem(VOICES_CACHE_KEY, JSON.stringify(cachedElevenVoices)); } catch {}
+
+          populateElevenVoiceSelect(cachedElevenVoices);
+          setStatusBox(els.elevenLoadStatus, `✓ Подключено: загружено ${voices.length} голосов`, 'success');
+        } catch (err) {
+          populateElevenVoiceSelect(FALLBACK_ELEVEN_VOICES);
+          setStatusBox(els.elevenLoadStatus, `Сетевая ошибка при загрузке голосов: ${err.message}. Проверьте VPN.`, 'error');
+        } finally {
+          els.loadVoicesBtn.disabled = false;
+        }
+      }
+
+      /* =====================================================================
+       * 8. TTS ENGINE (ELEVENLABS VIA AUDIOCONTEXT + BROWSER FALLBACK)
+       * ===================================================================== */
+      let sysVoices = [];
+      let ttsRunId = 0;
+
+      function loadSystemVoices() {
+        if (!('speechSynthesis' in window)) return;
+        const all = window.speechSynthesis.getVoices() || [];
+        sysVoices = all.filter(v => (v.lang || '').toLowerCase().startsWith('ru'));
+        els.settingSystemVoice.innerHTML = '';
+        if (!sysVoices.length) {
+          const o = document.createElement('option');
+          o.value = ''; o.textContent = 'Системный русский (авто)';
+          els.settingSystemVoice.appendChild(o);
+          return;
+        }
+        sysVoices.forEach(v => {
+          const o = document.createElement('option');
+          o.value = v.voiceURI;
+          o.textContent = v.name;
+          els.settingSystemVoice.appendChild(o);
+        });
+        if (settings.sysVoiceURI && sysVoices.some(v => v.voiceURI === settings.sysVoiceURI)) {
+          els.settingSystemVoice.value = settings.sysVoiceURI;
+        }
+      }
+      if ('speechSynthesis' in window) {
+        loadSystemVoices();
+        window.speechSynthesis.onvoiceschanged = loadSystemVoices;
+      }
+
+      function stopAllSpeech() {
+        ttsRunId++;
+        if (activeBufferSource) {
+          try { activeBufferSource.onended = null; activeBufferSource.stop(); } catch {}
+          activeBufferSource = null;
+        }
+        try {
+          els.ttsFallbackAudio.onended = null;
+          els.ttsFallbackAudio.pause();
+          els.ttsFallbackAudio.removeAttribute('src');
+        } catch {}
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch {}
+        }
+      }
+
+      async function playMp3Buffer(arrayBuffer, myRunId, onDone) {
+        const ctx = unlockAudio();
+        if (ctx) {
+          try {
+            const audioBuf = await ctx.decodeAudioData(arrayBuffer.slice(0));
+            if (myRunId !== ttsRunId) return;
+            if (ctx.state === 'suspended') await ctx.resume();
+            const src = ctx.createBufferSource();
+            src.buffer = audioBuf;
+            src.connect(ctx.destination);
+            activeBufferSource = src;
+            src.onended = () => {
+              if (activeBufferSource === src) activeBufferSource = null;
+              if (myRunId === ttsRunId && onDone) onDone();
+            };
+            src.start(0);
+            return;
+          } catch {
+            // Fall through to HTMLAudioElement if decodeAudioData fails
+          }
+        }
+
+        if (myRunId !== ttsRunId) return;
+        const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
+        const url = URL.createObjectURL(blob);
+        els.ttsFallbackAudio.src = url;
+        els.ttsFallbackAudio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (myRunId === ttsRunId && onDone) onDone();
+        };
+        els.ttsFallbackAudio.onerror = () => {
+          URL.revokeObjectURL(url);
+          if (myRunId === ttsRunId && onDone) onDone();
+        };
+        await els.ttsFallbackAudio.play();
+      }
+
+      async function requestElevenLabsTTS(text, voiceId, modelId, apiKey) {
+        const t0 = performance.now();
+        const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': apiKey,
+            'Content-Type': 'application/json',
+            'Accept': 'audio/mpeg'
+          },
+          body: JSON.stringify({
+            text,
+            model_id: modelId || 'eleven_flash_v2_5',
+            voice_settings: { stability: 0.5, similarity_boost: 0.75 }
+          })
+        });
+        const latency = Math.round(performance.now() - t0);
+        if (!res.ok) {
+          const body = await res.text();
+          throw new Error(parseElevenError(res.status, body));
+        }
+        const buf = await res.arrayBuffer();
+        return { buf, latency };
+      }
+
+      function speakBrowserTTS(clean, myRunId, openDialogueAfter) {
+        if (!('speechSynthesis' in window)) {
+          afterAssistantFinished(openDialogueAfter);
+          return;
+        }
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = 'ru-RU';
+        u.rate = Number(settings.sysRate) || 1.0;
+        u.pitch = Number(settings.sysPitch) || 1.0;
+        const v = sysVoices.find(x => x.voiceURI === settings.sysVoiceURI) || sysVoices[0];
+        if (v) u.voice = v;
+
+        let done = false;
+        const finish = () => {
+          if (done || myRunId !== ttsRunId) return;
+          done = true;
+          clearTimeout(wd);
+          afterAssistantFinished(openDialogueAfter);
+        };
+        u.onend = finish;
+        u.onerror = finish;
+        const wd = setTimeout(finish, Math.max(4500, clean.length * 105 + 2500));
+        try { window.speechSynthesis.speak(u); } catch { finish(); }
+      }
+
+      async function speakText(text, openDialogueAfter = true) {
+        stopAllSpeech();
+        const myRunId = ttsRunId;
+        const clean = text.replace(/[*_`#~^|<>[\]{}]/g, ' ').replace(/https?:\/\/\S+/g, '').trim();
+        els.assistantResponse.textContent = clean;
+        if (!clean) { afterAssistantFinished(openDialogueAfter); return; }
+
+        setState('speaking');
+
+        if (settings.ttsEngine === 'elevenlabs' && settings.elevenKey.trim()) {
+          const voiceId = (settings.elevenCustomId || '').trim() || settings.elevenVoiceId || 'Xb7hH8MSUJpSbSDYk0k2';
+          try {
+            const { buf } = await requestElevenLabsTTS(clean, voiceId, settings.elevenModel, settings.elevenKey.trim());
+            if (myRunId !== ttsRunId) return;
+            await playMp3Buffer(buf, myRunId, () => afterAssistantFinished(openDialogueAfter));
+            return;
+          } catch (err) {
+            if (myRunId !== ttsRunId) return;
+            // NEVER fail silently
+            showToast(`ElevenLabs: ${err.message}`, 'error', 5500);
+            setDiag(`Ошибка ElevenLabs: ${err.message}`, true);
+            if (!settings.elevenFallback) {
+              setState('error');
+              setTimeout(() => afterAssistantFinished(openDialogueAfter), 1800);
+              return;
+            }
+          }
+        }
+
+        speakBrowserTTS(clean, myRunId, openDialogueAfter);
+      }
+
+      function afterAssistantFinished(openDialogue) {
+        if (!isPoweredOn) { setState('paused'); return; }
+        if (openDialogue) {
+          startDialogueFollowUp();
+        } else {
+          enterStandby();
+        }
+      }
+
+      /* =====================================================================
+       * 9. CLOCK, WEATHER & TIMERS (0 GROQ TOKENS)
+       * ===================================================================== */
+      function updateClock() {
+        const now = new Date();
+        const hhmm = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        els.clockTime.textContent = hhmm;
+        els.topClock.textContent = hhmm;
+        els.clockDate.textContent = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+      }
+
+      function wmoDesc(c) {
+        if (c === 0) return { icon: '☀️', text: 'ясно' };
+        if ([1, 2].includes(c)) return { icon: '⛅', text: 'переменная облачность' };
+        if (c === 3) return { icon: '☁️', text: 'пасмурно' };
+        if ([45, 48].includes(c)) return { icon: '🌫️', text: 'туман' };
+        if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(c)) return { icon: '🌧️', text: 'дождь' };
+        if ([71, 73, 75, 77, 85, 86].includes(c)) return { icon: '❄️', text: 'снег' };
+        if ([95, 96, 99].includes(c)) return { icon: '⛈️', text: 'гроза' };
+        return { icon: '🌤️', text: 'спокойно' };
+      }
+
+      async function fetchWeather(cityName) {
+        const city = (cityName || settings.city || 'Калининград').trim();
+        try {
+          let lat = 54.7104, lon = 20.4522, resolvedCity = 'Калининград';
+          if (city.toLowerCase() !== 'калининград') {
+            const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=ru&format=json`)).json();
+            if (g.results?.length) {
+              lat = g.results[0].latitude;
+              lon = g.results[0].longitude;
+              resolvedCity = g.results[0].name;
+            }
+          }
+          const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`)).json();
+          const cur = w.current;
+          const d = wmoDesc(cur.weather_code);
+          const out = { city: resolvedCity, temp: Math.round(cur.temperature_2m), wind: Math.round(cur.wind_speed_10m / 3.6), icon: d.icon, text: d.text };
+          els.weatherIcon.textContent = out.icon;
+          els.weatherText.textContent = `${out.city}: ${out.temp > 0 ? '+' : ''}${out.temp}°C, ${out.text}`;
+          return out;
+        } catch { return null; }
+      }
+
+      let timers = [];
+      let timerSeq = 1;
+      function addTimer(sec, label = 'Таймер') {
+        timers.push({ id: timerSeq++, label, endAt: Date.now() + sec * 1000 });
+        renderTimers();
+      }
+      function renderTimers() {
+        els.timersContainer.innerHTML = '';
+        const now = Date.now();
+        timers.forEach(t => {
+          const rem = Math.max(0, Math.ceil((t.endAt - now) / 1000));
+          const m = Math.floor(rem / 60), s = rem % 60;
+          const el = document.createElement('div');
+          el.className = 'flex items-center gap-2 bg-violet-950/75 border border-violet-500/40 px-3 py-1 rounded-full text-xs text-violet-100';
+          el.innerHTML = `<span>⏱️ ${t.label} <b class="tabular-nums">${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}</b></span><button type="button" class="text-violet-300 hover:text-rose-400">✕</button>`;
+          el.querySelector('button').onclick = () => { timers = timers.filter(x => x.id !== t.id); renderTimers(); };
+          els.timersContainer.appendChild(el);
+        });
+      }
+      setInterval(() => {
+        if (!timers.length) return;
+        const now = Date.now();
+        const done = timers.filter(t => t.endAt <= now);
+        if (done.length) {
+          timers = timers.filter(t => t.endAt > now);
+          playChime([659.25, 880, 1046.5, 880, 1046.5], 0.16);
+          setTimeout(() => speakText(`${done[0].label} завершён!`, false), 700);
+        }
+        renderTimers();
+      }, 500);
+
+      /* =====================================================================
+       * 10. MUSIC & RADIO PLAYER (DUCKING + ITUNES SEARCH)
+       * ===================================================================== */
+      const RADIO = [
+        { name: 'Европа Плюс', keys: ['европ', 'europa', 'поп'], url: 'https://ep256.hostingradio.ru:8052/europaplus256.mp3' },
+        { name: 'Radio Record', keys: ['рекорд', 'record', 'дэнс', 'клуб'], url: 'https://radiorecord.hostingradio.ru/rr_main96.aacp' },
+        { name: 'DFM', keys: ['дфм', 'dfm'], url: 'https://dfm.hostingradio.ru/dfm96.aacp' },
+        { name: 'Lofi / Chill', keys: ['лоуфай', 'lofi', 'lo-fi', 'чилл', 'chill'], url: 'https://streams.ilovemusic.de/iloveradio17.mp3' },
+        { name: 'Рок Радио', keys: ['рок', 'rock'], url: 'https://nashe1.hostingradio.ru/rock-128.mp3' }
+      ];
+      let stationIdx = 0;
+      let musicVol = 0.7;
+
+      function updateMusicDucking() {
+        const a = els.musicAudio;
+        if (!a.src || a.paused) return;
+        const duck = appState === 'listening' || appState === 'speaking' || appState === 'thinking';
+        a.volume = duck ? Math.min(musicVol, 0.15) : musicVol;
+      }
+
+      function playAudioStream(url, title, subtitle, art = '', ytUrl = '') {
+        const a = els.musicAudio;
+        a.src = url;
+        a.volume = musicVol;
+        els.playerTitle.textContent = title;
+        els.playerSubtitle.textContent = subtitle;
+        if (art) { els.playerArt.src = art; els.playerArt.classList.remove('hidden'); }
+        else els.playerArt.classList.add('hidden');
+        if (ytUrl) { els.playerYtLink.href = ytUrl; els.playerYtLink.classList.remove('hidden'); }
+        else els.playerYtLink.classList.add('hidden');
+        els.playerBar.classList.remove('hidden');
+        a.play().then(() => { syncPlayerIcons(); updateMusicDucking(); }).catch(() => {
+          els.playerSubtitle.textContent = 'Нажмите ▶ для старта';
+          syncPlayerIcons();
+        });
+      }
+
+      function stopMusic() {
+        els.musicAudio.pause();
+        els.musicAudio.removeAttribute('src');
+        els.musicAudio.load();
+        els.playerBar.classList.add('hidden');
+      }
+
+      function syncPlayerIcons() {
+        const p = els.musicAudio.paused;
+        els.playerPlayIcon.classList.toggle('hidden', !p);
+        els.playerPauseIcon.classList.toggle('hidden', p);
+      }
+
+      els.playerPlayPauseBtn.onclick = () => {
+        if (els.musicAudio.paused) els.musicAudio.play().catch(() => {});
+        else els.musicAudio.pause();
+        syncPlayerIcons();
+      };
+      els.playerNextBtn.onclick = () => {
+        stationIdx = (stationIdx + 1) % RADIO.length;
+        const s = RADIO[stationIdx];
+        playAudioStream(s.url, s.name, 'Прямой эфир');
+      };
+      els.playerStopBtn.onclick = stopMusic;
+      els.playerVolume.oninput = (e) => { musicVol = parseFloat(e.target.value); updateMusicDucking(); };
+
+      async function searchSong(query) {
+        try {
+          const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=1&country=RU`);
+          const data = await res.json();
+          const tr = data.results?.[0];
+          if (tr && tr.previewUrl) {
+            const yt = `https://music.youtube.com/search?q=${encodeURIComponent(tr.artistName + ' ' + tr.trackName)}`;
+            playAudioStream(tr.previewUrl, `${tr.artistName} — ${tr.trackName}`, 'Превью 30 сек', tr.artworkUrl100 || '', yt);
+            speakText(`Включаю ${tr.trackName}, ${tr.artistName}.`, false);
+            return true;
+          }
+        } catch {}
+        const yt = `https://music.youtube.com/search?q=${encodeURIComponent(query)}`;
+        els.playerTitle.textContent = query;
+        els.playerSubtitle.textContent = 'Открыть полный трек';
+        els.playerArt.classList.add('hidden');
+        els.playerYtLink.href = yt;
+        els.playerYtLink.classList.remove('hidden');
+        els.playerBar.classList.remove('hidden');
+        speakText(`Нашла ${query}. Нажмите кнопку YouTube Music внизу.`, false);
+        return true;
+      }
+
+      /* =====================================================================
+       * 11. HYBRID STT (CHROME WAKE WORD + GROQ WHISPER VAD) & CHROME-ONLY
+       * ===================================================================== */
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const WAKE_WORDS = ['алиса', 'алисочка', 'алис', 'алиска', 'олиса'];
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+      let sr = null;
+      let srRestartTimer = null;
+      let mediaStream = null;
+      let mediaRecorder = null;
+      let vadRaf = null;
+      let recStopFn = null;
+      let micBusy = false;
+
+      function stopSR() {
+        clearTimeout(srRestartTimer);
+        if (sr) {
+          try { sr.onend = null; sr.onerror = null; sr.onresult = null; sr.abort(); } catch {}
+          sr = null;
+        }
+      }
+
+      function releaseRecorder() {
+        cancelAnimationFrame(vadRaf);
+        liveMicLevel = 0;
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          try { mediaRecorder.stop(); } catch {}
+        }
+        mediaRecorder = null;
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(t => t.stop());
+          mediaStream = null;
+        }
+        recStopFn = null;
+      }
+
+      function matchWake(text) {
+        const lower = text.toLowerCase();
+        for (const w of WAKE_WORDS) {
+          const i = lower.indexOf(w);
+          if (i !== -1) {
+            return { found: true, after: text.slice(i + w.length).replace(/^[\s,.:;!?-]+/, '').trim() };
+          }
+        }
+        return { found: false, after: '' };
+      }
+
+      async function enterStandby() {
+        clearTimeout(dialogueTimer);
+        releaseRecorder();
+        if (!isPoweredOn) { setState('paused'); return; }
+        setState('standby');
+        if (!SpeechRecognition) {
+          setDiag('Wake Word недоступен · Нажимайте на сферу для команды', true);
+          return;
+        }
+        await sleep(160);
+        if (appState !== 'standby' || !isPoweredOn) return;
+        startWakeWordSR();
+      }
+
+      function startWakeWordSR() {
+        stopSR();
+        if (appState !== 'standby' || !isPoweredOn || !SpeechRecognition) return;
+        sr = new SpeechRecognition();
+        sr.lang = 'ru-RU';
+        sr.continuous = false;
+        sr.interimResults = true;
+        sr.maxAlternatives = 1;
+
+        sr.onstart = () => setDiag('Слушаю ключевое слово «Алиса» · или нажмите на сферу');
+
+        sr.onresult = (e) => {
+          if (appState !== 'standby') return;
+          let txt = '';
+          let isFinal = false;
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            txt += e.results[i][0].transcript + ' ';
+            if (e.results[i].isFinal) isFinal = true;
+          }
+          const w = matchWake(txt.trim());
+          if (!w.found) return;
+
+          const useWhisper = settings.sttMode === 'hybrid' && settings.groqKey.trim();
+          if (!useWhisper && w.after && isFinal) {
+            stopSR();
+            playChime([523.25, 783.99], 0.08);
+            processCommand(w.after);
+            return;
+          }
+
+          stopSR();
+          if (useWhisper) {
+            startWhisperCapture({ waitMs: 5500, chime: true });
+          } else {
+            startChromeCapture({ waitMs: 7000, chime: true });
+          }
+        };
+
+        sr.onerror = (e) => {
+          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            setDiag('Нет доступа к микрофону! Разрешите микрофон в Chrome.', true);
+            powerOff();
+          }
+        };
+
+        sr.onend = () => {
+          if (isPoweredOn && appState === 'standby') {
+            clearTimeout(srRestartTimer);
+            srRestartTimer = setTimeout(startWakeWordSR, 350);
+          }
+        };
+
+        try { sr.start(); } catch {}
+      }
+
+      function startDialogueFollowUp() {
+        const useWhisper = settings.sttMode === 'hybrid' && settings.groqKey.trim();
+        if (useWhisper) startWhisperCapture({ waitMs: 7000, chime: false });
+        else startChromeCapture({ waitMs: 7000, chime: false });
+      }
+
+      function startChromeCapture({ waitMs = 7000, chime = true } = {}) {
+        stopSR();
+        releaseRecorder();
+        if (!SpeechRecognition) { enterStandby(); return; }
+        if (chime) playChime([523.25, 783.99], 0.08);
+        setState('listening');
+        els.userTranscript.textContent = 'Слушаю...';
+
+        let gotText = '';
+        let sendTimer = null;
+
+        sr = new SpeechRecognition();
+        sr.lang = 'ru-RU';
+        sr.continuous = false;
+        sr.interimResults = true;
+
+        dialogueTimer = setTimeout(() => {
+          stopSR();
+          if (gotText.trim()) processCommand(gotText.trim());
+          else { els.userTranscript.textContent = ''; enterStandby(); }
+        }, waitMs);
+
+        sr.onresult = (e) => {
+          clearTimeout(dialogueTimer);
+          let txt = '';
+          let fin = false;
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            txt += e.results[i][0].transcript + ' ';
+            if (e.results[i].isFinal) fin = true;
+          }
+          gotText = txt.trim();
+          els.userTranscript.textContent = gotText;
+          clearTimeout(sendTimer);
+          sendTimer = setTimeout(() => {
+            stopSR();
+            const c = gotText.trim();
+            if (c) processCommand(c);
+            else enterStandby();
+          }, fin ? 250 : 1100);
+        };
+
+        sr.onend = () => {
+          clearTimeout(dialogueTimer);
+          if (appState === 'listening' && !gotText.trim()) enterStandby();
+        };
+        try { sr.start(); } catch { enterStandby(); }
+      }
+
+      async function startWhisperCapture({ waitMs = 5500, chime = true } = {}) {
+        if (micBusy) return;
+        micBusy = true;
+        try {
+          stopSR();
+          releaseRecorder();
+          if (chime) playChime([523.25, 783.99], 0.08);
+          setState('listening');
+          setDiag('Запись команды (Groq Whisper)...');
+          els.userTranscript.textContent = 'Слушаю...';
+
+          // 220ms handoff delay so Android Chrome cleanly releases SpeechRecognition mic
+          await sleep(220);
+          if (!isPoweredOn && appState !== 'listening') { micBusy = false; return; }
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+
+          const ctx = unlockAudio();
+          const src = ctx.createMediaStreamSource(mediaStream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+
+          const chunks = [];
+          mediaRecorder = new MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
+          mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+
+          let speechHeard = false;
+          const startedAt = Date.now();
+          let lastSpeechAt = startedAt;
+          let stopped = false;
+
+          const finish = (cancelled) => {
+            if (stopped) return;
+            stopped = true;
+            cancelAnimationFrame(vadRaf);
+            liveMicLevel = 0;
+
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+              mediaRecorder.onstop = async () => {
+                releaseRecorder();
+                micBusy = false;
+                if (cancelled || !chunks.length) {
+                  els.userTranscript.textContent = '';
+                  enterStandby();
+                  return;
+                }
+                const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+                await transcribeWhisper(blob, mime);
+              };
+              try { mediaRecorder.stop(); } catch { releaseRecorder(); micBusy = false; enterStandby(); }
+            } else {
+              releaseRecorder();
+              micBusy = false;
+              enterStandby();
+            }
+          };
+
+          recStopFn = () => finish(!speechHeard);
+          mediaRecorder.start(200);
+          micBusy = false;
+
+          const loop = () => {
+            if (stopped) return;
+            analyser.getFloatTimeDomainData(buf);
+            let s = 0;
+            for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+            const rms = Math.sqrt(s / buf.length);
+            liveMicLevel = rms;
+            const now = Date.now();
+            if (rms >= settings.vadThreshold) {
+              speechHeard = true;
+              lastSpeechAt = now;
+            }
+            if (!speechHeard && (now - startedAt) > waitMs) { finish(true); return; }
+            if (speechHeard && (now - lastSpeechAt) > 1200) { finish(false); return; }
+            if ((now - startedAt) > 12000) { finish(false); return; }
+            vadRaf = requestAnimationFrame(loop);
+          };
+          vadRaf = requestAnimationFrame(loop);
+        } catch (err) {
+          releaseRecorder();
+          micBusy = false;
+          setDiag('Ошибка микрофона: проверьте HTTPS и разрешения Chrome', true);
+          enterStandby();
+        }
+      }
+
+      const HALLUCINATIONS = ['субтитры', 'продолжение следует', 'спасибо за просмотр', 'подписывайтесь на канал'];
+
+      async function transcribeWhisper(blob, mime) {
+        const key = settings.groqKey.trim();
+        if (!key) { enterStandby(); return; }
+
+        setState('thinking');
+        setDiag('Распознаю через Groq Whisper...');
+
+        const ext = (mime || '').includes('mp4') ? 'm4a' : 'webm';
+        const fd = new FormData();
+        fd.append('file', blob, `audio.${ext}`);
+        fd.append('model', 'whisper-large-v3-turbo');
+        fd.append('language', 'ru');
+        fd.append('temperature', '0');
+
+        try {
+          if (activeAbortCtrl) try { activeAbortCtrl.abort(); } catch {}
+          activeAbortCtrl = new AbortController();
+          const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${key}` },
+            body: fd,
+            signal: activeAbortCtrl.signal
+          });
+          if (!res.ok) throw new Error(`Whisper HTTP ${res.status}`);
+          incGroqQuota();
+          const data = await res.json();
+          const raw = (data.text || '').trim();
+          const lower = raw.toLowerCase();
+          if (raw.length < 2 || HALLUCINATIONS.some(h => lower.includes(h))) {
+            els.userTranscript.textContent = '';
+            enterStandby();
+            return;
+          }
+          const w = matchWake(raw);
+          await processCommand((w.found && w.after) ? w.after : raw);
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+          showToast(`Ошибка Groq Whisper: ${err.message}`, 'error');
+          enterStandby();
+        }
+      }
+
+      /* =====================================================================
+       * 12. INSTANT BARGE-IN
+       * ===================================================================== */
+      function bargeIn() {
+        unlockAudio();
+        clearTimeout(dialogueTimer);
+        if (activeAbortCtrl) { try { activeAbortCtrl.abort(); } catch {} activeAbortCtrl = null; }
+        stopAllSpeech();
+        const useWhisper = settings.sttMode === 'hybrid' && settings.groqKey.trim();
+        if (!isPoweredOn) {
+          powerOn().then(() => {
+            if (useWhisper) startWhisperCapture({ waitMs: 5500, chime: true });
+            else startChromeCapture({ waitMs: 7000, chime: true });
+          });
+        } else {
+          if (useWhisper) startWhisperCapture({ waitMs: 5500, chime: true });
+          else startChromeCapture({ waitMs: 7000, chime: true });
+        }
+      }
+
+      /* =====================================================================
+       * 13. LOCAL 0-TOKEN COMMANDS + GROQ LLM
+       * ===================================================================== */
+      function parseTimerSec(t) {
+        const l = t.toLowerCase();
+        if (l.includes('полминуты')) return 30;
+        if (l.includes('полчаса')) return 1800;
+        let sec = 0;
+        const re = /(\d+)\s*(час\w*|мин\w*|сек\w*)/g;
+        let m;
+        while ((m = re.exec(l)) !== null) {
+          const n = parseInt(m[1], 10);
+          if (m[2].startsWith('час')) sec += n * 3600;
+          else if (m[2].startsWith('мин')) sec += n * 60;
+          else sec += n;
+        }
+        if (!sec && l.includes('минуту')) sec = 60;
+        return sec;
+      }
+
+      async function handleLocalCommand(raw) {
+        const l = raw.toLowerCase().replace(/[.,!?]/g, '').trim();
+
+        if (/^(стоп|хватит|тихо|молчи|отбой|пока|спасибо)$/.test(l)) {
+          stopAllSpeech();
+          els.assistantResponse.textContent = '';
+          enterStandby();
+          return true;
+        }
+
+        if (/(сколько врем|который час)/.test(l)) {
+          const t = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+          speakText(`Сейчас ${t}.`, true);
+          return true;
+        }
+
+        if (/(какое число|какая дата|какой сегодня день|какой день)/.test(l)) {
+          const d = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+          speakText(`Сегодня ${d}.`, true);
+          return true;
+        }
+
+        if (l.includes('таймер') || l.includes('сколько осталось')) {
+          if (/(отмени|удали|сбрось|выключи)/.test(l)) {
+            timers = []; renderTimers();
+            speakText('Таймеры отменены.', true);
+            return true;
+          }
+          if (l.includes('сколько осталось')) {
+            if (!timers.length) { speakText('Активных таймеров нет.', true); return true; }
+            const rem = Math.max(0, Math.ceil((timers[0].endAt - Date.now()) / 1000));
+            const m = Math.floor(rem / 60), s = rem % 60;
+            speakText(`Осталось ${m > 0 ? m + ' мин ' : ''}${s} секунд.`, true);
+            return true;
+          }
+          const sec = parseTimerSec(l);
+          if (sec > 0) {
+            addTimer(sec, 'Таймер');
+            speakText('Таймер запущен.', true);
+            return true;
+          }
+        }
+
+        if (/(сколько будет|посчитай)/.test(l)) {
+          const expr = l.replace(/сколько будет|посчитай/g, '')
+            .replace(/плюс/g, '+').replace(/минус/g, '-')
+            .replace(/умножить на|на/g, '*').replace(/разделить на/g, '/')
+            .replace(/[^0-9+\-*/().\s]/g, '').trim();
+          if (expr && /[+\-*/]/.test(expr)) {
+            try {
+              const r = Function(`"use strict"; return (${expr});`)();
+              if (Number.isFinite(r)) {
+                speakText(`Будет ${Number(r.toFixed(3))}.`, true);
+                return true;
+              }
+            } catch {}
+          }
+        }
+
+        if (/(погода|погоду|градус)/.test(l)) {
+          setState('thinking');
+          const w = await fetchWeather(settings.city);
+          if (w) speakText(`В городе ${w.city} сейчас ${w.temp} градусов, ${w.text}, ветер ${w.wind} метров в секунду.`, true);
+          else speakText('Не удалось загрузить погоду.', true);
+          return true;
+        }
+
+        if (/^(пауза|выключи музыку|останови музыку|стоп музыка)$/.test(l)) {
+          if (l === 'пауза') { els.musicAudio.pause(); syncPlayerIcons(); }
+          else stopMusic();
+          speakText('Музыка остановлена.', false);
+          return true;
+        }
+        if (/^(дальше|следующая|переключи)$/.test(l)) {
+          stationIdx = (stationIdx + 1) % RADIO.length;
+          const s = RADIO[stationIdx];
+          playAudioStream(s.url, s.name, 'Прямой эфир');
+          speakText(`Переключаю на ${s.name}.`, false);
+          return true;
+        }
+        if (/^(громче|прибавь)/.test(l)) {
+          musicVol = Math.min(1, musicVol + 0.2);
+          els.playerVolume.value = String(musicVol);
+          updateMusicDucking();
+          speakText('Громче.', false);
+          return true;
+        }
+        if (/^(тише|убавь)/.test(l)) {
+          musicVol = Math.max(0.1, musicVol - 0.2);
+          els.playerVolume.value = String(musicVol);
+          updateMusicDucking();
+          speakText('Тише.', false);
+          return true;
+        }
+
+        const playM = raw.match(/^(?:включи|поставь|сыграй)\s+(.+)$/i);
+        if (playM && playM[1]) {
+          const q = playM[1].trim();
+          const ql = q.toLowerCase();
+          if (ql === 'музыку' || ql === 'радио') {
+            const s = RADIO[stationIdx];
+            playAudioStream(s.url, s.name, 'Прямой эфир');
+            speakText(`Включаю ${s.name}.`, false);
+            return true;
+          }
+          const st = RADIO.find(r => r.keys.some(k => ql.includes(k)));
+          if (st) {
+            playAudioStream(st.url, st.name, 'Прямой эфир');
+            speakText(`Включаю ${st.name}.`, false);
+            return true;
+          }
+          setState('thinking');
+          return await searchSong(q.replace(/^(песню|трек)\s+/i, '').trim());
+        }
+
+        return false;
+      }
+
+      const GROQ_MODELS = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
+      const SYSTEM_PROMPT = 'Ты — умная колонка Алиса. Отвечай на русском языке естественно, живо и кратко (1–3 предложения). Пиши обычным разговорным текстом без markdown, звёздочек, списков и эмодзи.';
+
+      async function askGroqLLM(userText, fallbackIdx = 0) {
+        const key = settings.groqKey.trim();
+        if (!key) {
+          speakText('Добавьте ключ Groq в настройках.', false);
+          openSettings();
+          return;
+        }
+        const order = [settings.groqModel, ...GROQ_MODELS.filter(m => m !== settings.groqModel)];
+        const model = order[fallbackIdx] || GROQ_MODELS[0];
+
+        setState('thinking');
+        setDiag(`Запрос к ${model}...`);
+
+        try {
+          if (activeAbortCtrl) try { activeAbortCtrl.abort(); } catch {}
+          activeAbortCtrl = new AbortController();
+
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${key}`
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: 'system', content: SYSTEM_PROMPT },
+                ...chatHistory.slice(-6),
+                { role: 'user', content: userText }
+              ],
+              max_tokens: 180,
+              temperature: 0.7
+            }),
+            signal: activeAbortCtrl.signal
+          });
+
+          if ((res.status === 429 || res.status === 404) && fallbackIdx + 1 < order.length) {
+            showToast(`Лимит ${model}, переключаюсь на резерв...`);
+            return askGroqLLM(userText, fallbackIdx + 1);
+          }
+
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          incGroqQuota();
+
+          const data = await res.json();
+          const answer = (data.choices?.[0]?.message?.content || '').trim();
+          if (!answer) { enterStandby(); return; }
+
+          chatHistory.push({ role: 'user', content: userText });
+          chatHistory.push({ role: 'assistant', content: answer });
+          if (chatHistory.length > 6) chatHistory = chatHistory.slice(-6);
+
+          speakText(answer, true);
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+          showToast(`Ошибка Groq: ${err.message}`, 'error');
+          speakText('Не удалось связаться с Groq. Проверьте VPN и ключ.', false);
+        }
+      }
+
+      async function processCommand(text) {
+        const clean = text.trim();
+        if (!clean) { enterStandby(); return; }
+        els.userTranscript.textContent = `«${clean}»`;
+        const handled = await handleLocalCommand(clean);
+        if (!handled) await askGroqLLM(clean);
+      }
+
+      /* =====================================================================
+       * 14. POWER ON / OFF & UI HANDLERS
+       * ===================================================================== */
+      async function powerOn() {
+        unlockAudio();
+        els.startOverlay.classList.add('hidden');
+        isPoweredOn = true;
+        els.mainPowerBtnText.textContent = 'Выключить колонку';
+        requestWakeLock();
+        startBtKeepAlive();
+        await enterStandby();
+      }
+
+      function powerOff() {
+        isPoweredOn = false;
+        stopSR();
+        releaseRecorder();
+        stopAllSpeech();
+        clearTimeout(dialogueTimer);
+        clearInterval(btKeepAliveTimer);
+        els.mainPowerBtnText.textContent = 'Включить колонку';
+        setState('paused');
+        setDiag('Колонка на паузе');
+      }
+
+      els.overlayStartBtn.onclick = () => powerOn();
+      els.overlaySettingsBtn.onclick = () => { unlockAudio(); openSettings(); };
+      els.mainPowerBtn.onclick = () => { isPoweredOn ? powerOff() : powerOn(); };
+
+      els.orbWrapper.onclick = () => {
+        if (appState === 'listening' && recStopFn) { recStopFn(); return; }
+        bargeIn();
+      };
+
+      els.interruptBtn.onclick = () => {
+        if (appState === 'speaking' || appState === 'thinking') bargeIn();
+        else if (appState === 'listening' && recStopFn) recStopFn();
+        else { stopAllSpeech(); enterStandby(); }
+      };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+          e.preventDefault();
+          els.orbWrapper.click();
+        }
+      });
+
+      els.toggleTextInputBtn.onclick = () => {
+        els.textInputForm.classList.toggle('hidden');
+        if (!els.textInputForm.classList.contains('hidden')) els.textCommandInput.focus();
+      };
+
+      els.textInputForm.onsubmit = (e) => {
+        e.preventDefault();
+        unlockAudio();
+        const v = els.textCommandInput.value.trim();
+        if (!v) return;
+        els.textCommandInput.value = '';
+        processCommand(v);
+      };
+
+      els.fullscreenBtn.onclick = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      };
+      els.wakeLockBtn.onclick = () => { requestWakeLock(); showToast('Экран не будет выключаться', 'success'); };
+
+      /* =====================================================================
+       * 15. SETTINGS MODAL LOGIC (AUTO-LOAD ELEVENLABS VOICES + TEST BUTTON)
+       * ===================================================================== */
+      let keyDebounceTimer = null;
+
+      function syncTtsEngineUI() {
+        const isEl = els.settingTtsEngine.value === 'elevenlabs';
+        els.elevenBlock.classList.toggle('hidden', !isEl);
+        els.systemTtsBlock.classList.toggle('hidden', isEl);
+        els.ttsActiveBadge.textContent = isEl ? 'ElevenLabs Neural' : 'Системный TTS';
+      }
+
+      function openSettings() {
+        loadSystemVoices();
+        populateElevenVoiceSelect(cachedElevenVoices);
+        els.settingTtsEngine.value = settings.ttsEngine;
+        syncTtsEngineUI();
+        els.settingElevenKey.value = settings.elevenKey;
+        els.settingElevenCustomId.value = settings.elevenCustomId;
+        els.settingElevenModel.value = settings.elevenModel;
+        els.settingElevenFallback.checked = settings.elevenFallback;
+        els.settingSysRate.value = settings.sysRate;
+        els.sysRateVal.textContent = Number(settings.sysRate).toFixed(2);
+        els.settingSysPitch.value = settings.sysPitch;
+        els.sysPitchVal.textContent = Number(settings.sysPitch).toFixed(2);
+        els.settingGroqKey.value = settings.groqKey;
+        els.settingSttMode.value = settings.sttMode;
+        els.settingGroqModel.value = settings.groqModel;
+        els.settingVad.value = settings.vadThreshold;
+        els.vadVal.textContent = Number(settings.vadThreshold).toFixed(3);
+        els.settingCity.value = settings.city;
+        els.elevenTestStatus.classList.add('hidden');
+        els.settingsModal.classList.remove('hidden');
+      }
+
+      function closeSettings() {
+        els.settingsModal.classList.add('hidden');
+      }
+
+      els.settingsBtn.onclick = openSettings;
+      els.closeSettingsBtn.onclick = closeSettings;
+      els.settingsModal.onclick = (e) => { if (e.target === els.settingsModal) closeSettings(); };
+
+      els.settingTtsEngine.onchange = () => {
+        settings.ttsEngine = els.settingTtsEngine.value;
+        syncTtsEngineUI();
+        saveSettings();
+      };
+
+      // Automatic voice loading on paste / input (debounced 500ms)
+      els.settingElevenKey.addEventListener('input', () => {
+        const val = els.settingElevenKey.value.trim();
+        clearTimeout(keyDebounceTimer);
+        if (val.length >= 20) {
+          keyDebounceTimer = setTimeout(() => fetchElevenVoices(val), 500);
+        }
+      });
+
+      els.loadVoicesBtn.onclick = () => {
+        unlockAudio();
+        fetchElevenVoices(els.settingElevenKey.value);
+      };
+
+      els.settingElevenVoiceSelect.onchange = () => {
+        settings.elevenVoiceId = els.settingElevenVoiceSelect.value;
+        saveSettings();
+      };
+
+      els.settingElevenModel.onchange = () => {
+        settings.elevenModel = els.settingElevenModel.value;
+        saveSettings();
+      };
+
+      // Dedicated ElevenLabs Test Voice Button
+      els.testElevenBtn.onclick = async () => {
+        unlockAudio();
+        const key = els.settingElevenKey.value.trim();
+        if (!key) {
+          setStatusBox(els.elevenTestStatus, 'Сначала вставьте API ключ ElevenLabs.', 'error');
+          return;
+        }
+        const voiceId = getActiveElevenVoiceId();
+        const modelId = els.settingElevenModel.value || 'eleven_flash_v2_5';
+        settings.ttsEngine = 'elevenlabs';
+        settings.elevenKey = key;
+        settings.elevenVoiceId = els.settingElevenVoiceSelect.value;
+        settings.elevenCustomId = els.settingElevenCustomId.value.trim();
+        settings.elevenModel = modelId;
+        saveSettings();
+
+        setStatusBox(els.elevenTestStatus, 'Генерация тестового голоса...', 'info');
+        els.testElevenBtn.disabled = true;
+        stopAllSpeech();
+        const myRunId = ttsRunId;
+
+        try {
+          const { buf, latency } = await requestElevenLabsTTS(
+            'Привет! Я Алиса. Теперь я говорю живым голосом ElevenLabs.',
+            voiceId,
+            modelId,
+            key
+          );
+          if (myRunId !== ttsRunId) return;
+          setStatusBox(els.elevenTestStatus, `✓ Голос работает (${latency} ms)`, 'success');
+          await playMp3Buffer(buf, myRunId, null);
+        } catch (err) {
+          setStatusBox(els.elevenTestStatus, `✕ ${err.message}`, 'error');
+        } finally {
+          els.testElevenBtn.disabled = false;
+        }
+      };
+
+      els.testSystemVoiceBtn.onclick = () => {
+        unlockAudio();
+        settings.sysVoiceURI = els.settingSystemVoice.value;
+        settings.sysRate = parseFloat(els.settingSysRate.value);
+        settings.sysPitch = parseFloat(els.settingSysPitch.value);
+        stopAllSpeech();
+        speakBrowserTTS('Привет! Я Алиса. Это системный голос браузера.', ttsRunId, false);
+      };
+
+      els.toggleElevenKeyBtn.onclick = () => {
+        els.settingElevenKey.type = els.settingElevenKey.type === 'password' ? 'text' : 'password';
+      };
+      els.toggleGroqKeyBtn.onclick = () => {
+        els.settingGroqKey.type = els.settingGroqKey.type === 'password' ? 'text' : 'password';
+      };
+      els.settingSysRate.oninput = (e) => els.sysRateVal.textContent = Number(e.target.value).toFixed(2);
+      els.settingSysPitch.oninput = (e) => els.sysPitchVal.textContent = Number(e.target.value).toFixed(2);
+      els.settingVad.oninput = (e) => els.vadVal.textContent = Number(e.target.value).toFixed(3);
+
+      els.clearHistoryBtn.onclick = () => {
+        chatHistory = [];
+        els.userTranscript.textContent = '';
+        els.assistantResponse.textContent = '';
+        showToast('История диалога очищена', 'success');
+      };
+
+      els.resetQuotaBtn.onclick = () => {
+        quota = { date: todayStr(), count: 0 };
+        try { localStorage.setItem(QUOTA_KEY, JSON.stringify(quota)); } catch {}
+        els.groqCountText.textContent = '0';
+        showToast('Счётчик Groq сброшен', 'success');
+      };
+
+      els.saveSettingsBtn.onclick = () => {
+        settings.ttsEngine = els.settingTtsEngine.value;
+        settings.elevenKey = els.settingElevenKey.value.trim();
+        settings.elevenVoiceId = els.settingElevenVoiceSelect.value;
+        settings.elevenCustomId = els.settingElevenCustomId.value.trim();
+        settings.elevenModel = els.settingElevenModel.value;
+        settings.elevenFallback = els.settingElevenFallback.checked;
+        settings.sysVoiceURI = els.settingSystemVoice.value;
+        settings.sysRate = parseFloat(els.settingSysRate.value);
+        settings.sysPitch = parseFloat(els.settingSysPitch.value);
+        settings.groqKey = els.settingGroqKey.value.trim();
+        settings.sttMode = els.settingSttMode.value;
+        settings.groqModel = els.settingGroqModel.value;
+        settings.vadThreshold = parseFloat(els.settingVad.value);
+        settings.city = els.settingCity.value.trim() || 'Калининград';
+        saveSettings();
+        fetchWeather(settings.city);
+        closeSettings();
+        showToast('Настройки сохранены', 'success');
+      };
+
+      /* =====================================================================
+       * 16. INIT
+       * ===================================================================== */
+      window.addEventListener('load', () => {
+        els.groqCountText.textContent = String(quota.count || 0);
+        if (location.protocol === 'file:') {
+          els.fileProtocolWarn.classList.remove('hidden');
+        }
+        populateElevenVoiceSelect(cachedElevenVoices);
+        resizeOrb();
+        drawOrb();
+        updateClock();
+        setInterval(updateClock, 1000);
+        fetchWeather(settings.city);
+        setInterval(() => fetchWeather(settings.city), 15 * 60 * 1000);
+        setState('paused');
+      });
+    })();
+  </script>
+</body>
+</html>
